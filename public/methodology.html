@@ -12,12 +12,12 @@
     <header><nav class="wrap" aria-label="主导航"><strong>GeoIdentity</strong><a href="/">地址生成器</a><a href="/methodology.html" aria-current="page">数据方法</a><a href="/privacy.html">隐私说明</a></nav></header>
     <main class="wrap">
       <h1>地址样本的来源与核对方法</h1>
-      <p class="intro">地址格式测试需要把“地图上有建筑”和“这个地址可用于收件”分开。本站提供四种地址生成模式（OSM 住宅建筑门牌、方案C建筑地址样本、方案B内置住宅样本、方案A街道区间插值），各自对应不同的数据来源与证据等级。</p>
+      <p class="intro">地址格式测试需要把“地图上有建筑”和“这个地址可用于收件”分开。本站提供四种地址生成模式（OSM / Overture 住宅建筑门牌、方案C建筑地址样本、方案B内置住宅样本、方案A街道区间插值），各自对应不同的数据来源与证据等级。</p>
 
       <h2>四类地址方案，不同的验证范围</h2>
       <ol>
-        <li><strong>OSM 住宅建筑门牌（OSM-sourced building）：</strong>目前覆盖美国多座城市（Wilmington、Portland、Seattle、Brooklyn、Chicago、San Francisco、Manchester）、中国香港 5 个行政区、中国台湾 5 个城市，以及新西兰（Auckland、Wellington）、葡萄牙（Lisboa、Porto）、比利时（Bruxelles、Antwerpen 地区）、奥地利（Wien、Graz）、瑞典（Stockholm、Göteborg）、芬兰（Helsinki、Tampere）、波兰（Warszawa、Kraków）、匈牙利（Budapest、Szeged）、捷克（Praha、Brno）、斯洛伐克（Bratislava、Košice）、斯洛文尼亚（Ljubljana、Maribor）、爱沙尼亚（Tallinn、Tartu）、拉脱维亚（Rīga、Daugavpils）、立陶宛（Vilnius、Kaunas）、克罗地亚（Zagreb、Split）、罗马尼亚（București、Cluj-Napoca）、土耳其（İstanbul、Ankara、İzmir）等限定查询区域。每条记录保留真实 OSM way 对象 ID、住宅建筑类型、街道门牌、原始城市（无 <code>addr:city</code> 时回落查询地理范围）、原始邮编（香港无邮政编码，NZ/PT/BE/SE 部分无 <code>addr:postcode</code> 标签的建筑保留空值与 <code>missing-original-tag</code> 证据而不补造邮编）与坐标，可打开对象链接或核对 <code>osmProvenance.json</code>。它只证明导入时 OSM 有相应标注，无法证明标签持续正确，也不保证单元号或投递。</li>
-        <li><strong>方案C（建筑地址样本）：</strong>合并 21 国多地区内置公寓样本与 20 国（共涵盖 38 国/地区）的 OSM 住宅建筑门牌；仅附带 OSM 对象 ID 的条目可核对原始建筑对象。</li>
+        <li><strong>公开来源住宅建筑门牌（OSM / Overture-sourced building）：</strong>包含两部分一手公开数据：(a) <strong>OpenStreetMap (ODbL)</strong> 覆盖美国、香港、台湾、新西兰、土耳其及 15 个欧洲国家指定区域，保留真实 OSM way 对象 ID、住宅建筑类型、原始城市/邮编与坐标，可直链核对；(b) <strong>Overture Maps Foundation</strong> 开放许可地址集（仅保留 <code>etalab-2.0</code>、<code>DL-DE-ZERO-2.0</code>、<code>DL-DE-BY-2.0</code>、<code>CC-BY-4.0</code>、<code>CC0-1.0</code>、<code>LicenseRef-Public-Domain-US</code> 等开放许可，拒绝 <code>LicenseRef-Proprietary</code>），并与 Overture 住宅建筑轮廓交叉核验（排除酒店、宿舍与非住宅建筑），新增覆盖法国、德国、西班牙、荷兰、卢森堡及美国德州指定区域，每条记录保留 Overture GERS ID、版本号、上游数据集与许可声明。两者均只证明导入时公开测绘有相应住宅建筑门牌，不保证单元号或投递。</li>
+        <li><strong>方案C（建筑地址样本）：</strong>合并 21 国多地区内置公寓样本与 25 国（共涵盖 38 国/地区）的 OSM / Overture 住宅建筑门牌；附带 OSM 或 Overture 来源标识的条目可核对公开数据来源。</li>
         <li><strong>方案B（多地区内置住宅样本）：</strong>项目随代码提供原有 21 国静态住宅/独栋样本（17 个仅 OSM/方案 C 的国家暂未提供经核实的方案 B 静态住宅与方案 A 走廊，将明确提示无候选而不跨国兜底），可用于地区选择、地址格式、地图定位和排版测试。它们不由每日 OSM 同步任务逐条验证。</li>
         <li><strong>方案A（街道区间插值）：</strong>程序在 21 国预设街道和门牌范围内选取号码，并根据道路端点计算近似坐标。这只是构造测试输入，不能据此推断该号码有实际房屋，更不能用于投递或 AVS。</li>
       </ol>
@@ -29,7 +29,7 @@
       <h2>适合怎样使用</h2>
       <p>开发者可以分别测试街道字段的长度和字符、城市/州/邮编布局，以及“无匹配地址”时的表单提示；用 OSM 模式时可以点击对象链接人工核对地图标签。生成的姓名、电话、电子邮箱、证件和支付卡为独立的合成测试字段，与建筑地址没有住户关联。请勿把任何结果作为真实收件人、实际房号、居住证明、可投递性或账单地址验证的依据。</p>
       <p class="note">地图标签与坐标可能有误或过时；住宅单元号不会从 OSM 建筑外推。若需要真实业务地址，应向当事人或邮政/地址核验服务取得授权并独立核对。</p>
-      <p class="muted">来源：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors (ODbL)</a>。项目的同步实现和静态样本可在 <a href="https://github.com/AiLi1337/GeoIdentity" target="_blank" rel="noopener noreferrer">GitHub 源码</a>核查。</p>
+      <p class="muted">来源：<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors (ODbL)</a> · <a href="https://docs.overturemaps.org/attribution/#addresses" target="_blank" rel="noopener noreferrer">Overture Maps Foundation</a>。项目的同步实现和静态样本可在 <a href="https://github.com/AiLi1337/GeoIdentity" target="_blank" rel="noopener noreferrer">GitHub 源码</a>核查。</p>
     </main>
     <footer><div class="wrap"><a href="/">返回地址生成器</a> · <a href="/privacy.html">隐私说明</a></div></footer>
   </body>

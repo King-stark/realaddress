@@ -1,6 +1,13 @@
 import type { GeneratedIdentity, CardLanguage } from '../types/identity';
 import { COUNTRY_LOCAL_META } from '../data/names';
 import { formatTaxRate } from './taxRateDisplay';
+import {
+  isSourcedAddress,
+  getAddressSourceUrl,
+  getAddressSourceCsvMode,
+  getAddressSourceCsvVerification,
+  getAddressSourceTextVerification
+} from '../data/addresses/sourceMeta';
 
 export function formatFullIdentityText(identity: GeneratedIdentity, lang: CardLanguage | string = 'zh'): string {
   const cCode = identity.countryCode;
@@ -347,8 +354,8 @@ Perfil 100% sintético generado por algoritmo para pruebas de software y validac
   // 2. 中文模式 (Chinese Format)
   const isZh = lang === 'zh';
   if (isZh) {
-    const avsTierZh = identity.address.source === 'OpenStreetMap'
-      ? 'OSM 住宅建筑门牌 · AVS 未验证 (© OpenStreetMap contributors, ODbL)'
+    const avsTierZh = isSourcedAddress(identity.address)
+      ? getAddressSourceTextVerification(identity.address, 'zh')
       : identity.address.addressMode === 'residential'
       ? '住宅样本 · AVS 未核验'
       : (identity.address.addressMode === 'derivation' ? '插值门牌 · 未逐条核验' : '内置公寓样本 · AVS 未核验');
@@ -368,7 +375,7 @@ Perfil 100% sintético generado por algoritmo para pruebas de software y validac
 星座：${identity.basic.zodiacSign}
 
 === 地址数据 (按来源核对) ===
-地址方案模式：${identity.address.source === 'OpenStreetMap' ? 'OSM 来源建筑门牌' : identity.address.addressMode === 'derivation' ? '方案A·插值门牌' : identity.address.addressMode === 'residential' ? '方案B·住宅样本' : '方案C·公寓样本'}
+地址方案模式：${isSourcedAddress(identity.address) ? (identity.address.source === 'OvertureMaps' ? 'Overture 来源建筑门牌' : 'OSM 来源建筑门牌') : identity.address.addressMode === 'derivation' ? '方案A·插值门牌' : identity.address.addressMode === 'residential' ? '方案B·住宅样本' : '方案C·公寓样本'}
 地址核验状态：${avsTierZh}
 国家/地区：${identity.address.country} (${identity.address.countryCode})
 州/省：${identity.address.stateFull || identity.address.state}
@@ -412,8 +419,8 @@ ${identity.document.typeNameZh}：${identity.document.docNumber}
   }
 
   // 3. 英文模式 (English Format)
-  const avsTierEn = identity.address.source === 'OpenStreetMap'
-    ? 'OSM Residential Building · AVS Unverified (© OpenStreetMap contributors, ODbL)'
+  const avsTierEn = isSourcedAddress(identity.address)
+    ? getAddressSourceTextVerification(identity.address, 'en')
     : identity.address.addressMode === 'residential'
     ? 'Residential Sample · AVS Unverified'
     : (identity.address.addressMode === 'derivation' ? 'Interpolated Number (unverified)' : 'Bundled Apartment Sample (AVS unverified)');
@@ -433,7 +440,7 @@ Blood Type: ${identity.basic.bloodType}
 Zodiac: ${identity.basic.zodiacSign}
 
 === Address Data (check source) ===
-Address Scheme Mode: ${identity.address.source === 'OpenStreetMap' ? 'OSM-sourced building' : identity.address.addressMode === 'derivation' ? 'Scheme A: Interpolated Number' : identity.address.addressMode === 'residential' ? 'Scheme B: Residential Sample' : 'Scheme C: Apartment Sample'}
+Address Scheme Mode: ${isSourcedAddress(identity.address) ? getAddressSourceCsvMode(identity.address) : identity.address.addressMode === 'derivation' ? 'Scheme A: Interpolated Number' : identity.address.addressMode === 'residential' ? 'Scheme B: Residential Sample' : 'Scheme C: Apartment Sample'}
 Address Verification: ${avsTierEn}
 Country: ${localCountryName} (${identity.address.countryCode})
 State/Province: ${identity.address.stateFull || identity.address.state}
@@ -512,9 +519,9 @@ export function buildCSVContent(identities: GeneratedIdentity[]): string {
 
   const rows = identities.map(id => [
     id.address.country,
-    id.address.source === 'OpenStreetMap' ? 'OSM-sourced building' : id.address.addressMode === 'derivation' ? 'Scheme A: Interpolated Number' : id.address.addressMode === 'residential' ? 'Scheme B: Residential Sample' : 'Scheme C: Apartment Sample',
-    id.address.source === 'OpenStreetMap'
-      ? 'Residential Building (AVS unverified) © OpenStreetMap contributors (ODbL)'
+    isSourcedAddress(id.address) ? getAddressSourceCsvMode(id.address) : id.address.addressMode === 'derivation' ? 'Scheme A: Interpolated Number' : id.address.addressMode === 'residential' ? 'Scheme B: Residential Sample' : 'Scheme C: Apartment Sample',
+    isSourcedAddress(id.address)
+      ? getAddressSourceCsvVerification(id.address)
       : id.address.addressMode === 'derivation' ? 'Interpolated Number (unverified)' : id.address.addressMode === 'residential' ? 'Residential Sample (delivery and AVS unverified)' : 'Apartment Sample (delivery and AVS unverified)',
     id.basic.fullName,
     id.basic.localFullName || '',
@@ -541,7 +548,7 @@ export function buildCSVContent(identities: GeneratedIdentity[]): string {
     `="${id.finance.cardNumber}"`, // escape for Excel
     `${id.finance.expMonth}/${id.finance.expYear}`,
     id.finance.cvv,
-    id.address.sourceId ? `https://www.openstreetmap.org/${id.address.sourceId}` : '',
+    getAddressSourceUrl(id.address) || '',
     `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(id.address.street + ', ' + id.address.city + ', ' + (id.address.stateFull || id.address.state) + ' ' + id.address.postcode)}`
   ]);
 

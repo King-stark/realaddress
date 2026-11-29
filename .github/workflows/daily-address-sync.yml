@@ -38,7 +38,7 @@ jobs:
         id: sync
         run: |
           npm run sync:addresses
-          if git diff --quiet -- src/data/addresses/metadata.json src/data/addresses/osmApartments.json; then
+          if git diff --quiet -- src/data/addresses/metadata.json src/data/addresses/osmApartments.json src/data/addresses/overtureResidential.json; then
             echo 'has_updates=false' >> "$GITHUB_OUTPUT"
           else
             echo 'has_updates=true' >> "$GITHUB_OUTPUT"
@@ -58,7 +58,7 @@ jobs:
         run: |
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action [Address Sync]"
-          git add src/data/addresses/metadata.json src/data/addresses/osmApartments.json
+          git add src/data/addresses/metadata.json src/data/addresses/osmApartments.json src/data/addresses/overtureResidential.json
           git commit -m "chore(addresses): sync mapped residential buildings"
           git push
 

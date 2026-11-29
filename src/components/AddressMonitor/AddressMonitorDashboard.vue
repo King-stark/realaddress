@@ -73,6 +73,8 @@
     <p class="text-xs text-slate-500 dark:text-slate-400">
       {{ t('monitor.sourceNotice') }}
       <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer" class="underline hover:text-emerald-500">© OpenStreetMap contributors (ODbL)</a>
+      <span> · </span>
+      <a href="https://docs.overturemaps.org/attribution/#addresses" target="_blank" rel="noopener noreferrer" class="underline hover:text-emerald-500">Overture Maps Foundation</a>
     </p>
 
     <!-- Core Metrics Cards -->
@@ -357,9 +359,9 @@
                   <span>·</span>
                   <span class="font-mono text-[10px] text-slate-400">经纬度: {{ addr.lat }}, {{ addr.lng }}</span>
                 </div>
-                <a v-if="addr.sourceId" :href="`https://www.openstreetmap.org/${addr.sourceId}`"
+                <a v-if="getAddressSourceUrl(addr)" :href="getAddressSourceUrl(addr)"
                   target="_blank" rel="noopener noreferrer" class="text-emerald-600 dark:text-emerald-400 underline">
-                  © OpenStreetMap contributors (ODbL) · {{ t('monitor.osmBuilding') }}
+                  {{ getAddressSourceRuleSummary(addr, isZh ? 'zh' : 'en') }}
                 </a>
               </div>
             </div>
@@ -399,6 +401,7 @@ import { useI18n } from '../../i18n';
 import CountryFlag from '../CountryFlag.vue';
 import metadata from '../../data/addresses/metadata.json';
 import { ADDRESS_MAP } from '../../data/addresses/index';
+import { getAddressSourceUrl, getAddressSourceRuleSummary } from '../../data/addresses/sourceMeta';
 import { isValidCountryPostcode } from '../../data/addresses/postcodeRules';
 import { RESIDENTIAL_ADDRESSES } from '../../data/addresses/schemes/residentialAddresses';
 import type { CountryCode, RealAddress } from '../../types/identity';

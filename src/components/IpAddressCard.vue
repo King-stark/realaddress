@@ -195,6 +195,7 @@ import type { GeneratedIdentity } from '../types/identity';
 import { detectClientIp, queryMultiSourceIp } from '../services/ipService';
 import { resolveAddressFromIp } from '../services/ipAddressResolver';
 import { generateIdentityFromAddress } from '../services/identityGenerator';
+import { isSourcedAddress, getAddressSourceBadge } from '../data/addresses/sourceMeta';
 import { useI18n } from '../i18n';
 
 const emit = defineEmits<{
@@ -246,13 +247,13 @@ async function handleSearch() {
     const resolvedAddress = resolveAddressFromIp(res);
     const addressKindZh = resolvedAddress.addressMode === 'derivation'
       ? '街道插值门牌'
-      : resolvedAddress.source === 'OpenStreetMap'
-        ? 'OpenStreetMap 可核对建筑门牌'
+      : isSourcedAddress(resolvedAddress)
+        ? getAddressSourceBadge(resolvedAddress, 'zh')
         : '内置地址样本';
     const addressKindEn = resolvedAddress.addressMode === 'derivation'
       ? 'Interpolated street number'
-      : resolvedAddress.source === 'OpenStreetMap'
-        ? 'OSM-sourced building address'
+      : isSourcedAddress(resolvedAddress)
+        ? getAddressSourceBadge(resolvedAddress, 'en')
         : 'Bundled address sample';
     res.strategySummaryZh = `匹配 ${resolvedAddress.city}, ${resolvedAddress.stateFull || resolvedAddress.state} 的${addressKindZh}；可能并非 IP 同城，投递与 AVS 未核验`;
     res.strategySummaryEn = `${addressKindEn} in ${resolvedAddress.city}, ${resolvedAddress.stateFull || resolvedAddress.state}; may differ from IP city. Delivery and AVS unverified.`;

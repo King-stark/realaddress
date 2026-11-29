@@ -3,8 +3,18 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { AREAS, syncOsmApartments, syncOsmApartmentsIfAvailable, assertOsmSnapshotContinuity, type OsmSyncArea } from './osmAddressSync';
+import {
+  OVERTURE_AREAS,
+  ALLOWED_OVERTURE_LICENSES,
+  OvertureQueryUnavailableError,
+  syncOvertureResidential,
+  syncOvertureResidentialIfAvailable,
+  assertOvertureSnapshotContinuity,
+  type OvertureSyncArea
+} from './overtureAddressSync';
 import { buildRefreshedMetadata, computeAddressMetadataStats, writeJsonFilesAtomically } from './dailySyncAddresses';
 import currentSnapshot from '../src/data/addresses/osmApartments.json';
+import currentOvertureSnapshot from '../src/data/addresses/overtureResidential.json';
 import currentMetadata from '../src/data/addresses/metadata.json';
 
 const valid = (id: number, tags: Record<string, string> = {}, lat = 39.7448, lon = -75.5477) => ({
@@ -373,4 +383,65 @@ assert.equal(expansionSynced.find(a => a.id === 'way/63')?.postcode, 'LV-1001');
 assert.equal(expansionSynced.find(a => a.id === 'way/65')?.postcode, '06810');
 assert.equal(expansionSynced.find(a => a.id === 'way/66')?.street, 'Zincirli Köşk Sokağı 3-5');
 
-console.log('Address sync validation, multi-country continuity, offline metadata refresh, and failure handling passed');
+// Overture Maps first-party sync: license filter, residential cross-check, postcode normalization, continuity, and outage fallback
+const mockOvertureAreas: OvertureSyncArea[] = [
+  { countryCode: 'FR', city: 'Paris', state: 'IDF', bbox: { xmin: 2.33, ymin: 48.83, xmax: 2.34, ymax: 48.84 }, maxEntries: 5 },
+  { countryCode: 'NL', city: 'Amsterdam', state: 'NH', bbox: { xmin: 4.86, ymin: 52.35, xmax: 4.88, ymax: 52.36 }, maxEntries: 5 }
+];
+const mockOvertureData = await syncOvertureResidential(async (area) => {
+  if (area.countryCode === 'FR') {
+    return {
+      release: '2026-11-18.0',
+      buildings: [
+        { subtype: 'residential', class: 'apartments', bbox: { xmin: 2.3340, ymin: 48.8340, xmax: 2.3345, ymax: 48.8345 } },
+        { subtype: 'commercial', class: 'hotel', bbox: { xmin: 2.3360, ymin: 48.8360, xmax: 2.3365, ymax: 48.8365 } },
+        { subtype: 'residential', class: 'dormitory', bbox: { xmin: 2.3370, ymin: 48.8370, xmax: 2.3375, ymax: 48.8375 } }
+      ],
+      addresses: [
+        // Valid open-license apartment
+        { id: 'ov-fr-1', country: 'FR', number: '12A', street: 'Rue Froidevaux', postcode: '75014', sources: [{ dataset: 'fr/75/statewide', license: 'etalab-2.0' }], bbox: { xmin: 2.3342, ymin: 48.8342, xmax: 2.3342, ymax: 48.8342 } },
+        // Rejected: proprietary license
+        { id: 'ov-fr-2', country: 'FR', number: '14', street: 'Rue Froidevaux', postcode: '75014', sources: [{ dataset: 'fr/private', license: 'LicenseRef-Proprietary' }], bbox: { xmin: 2.3342, ymin: 48.8342, xmax: 2.3342, ymax: 48.8342 } },
+        // Rejected: hotel building
+        { id: 'ov-fr-3', country: 'FR', number: '16', street: 'Rue Hotel', postcode: '75014', sources: [{ dataset: 'fr/75/statewide', license: 'etalab-2.0' }], bbox: { xmin: 2.3362, ymin: 48.8362, xmax: 2.3362, ymax: 48.8362 } },
+        // Rejected: dormitory
+        { id: 'ov-fr-4', country: 'FR', number: '18', street: 'Rue Dorm', postcode: '75014', sources: [{ dataset: 'fr/75/statewide', license: 'etalab-2.0' }], bbox: { xmin: 2.3372, ymin: 48.8372, xmax: 2.3372, ymax: 48.8372 } },
+        // Rejected: invalid postcode
+        { id: 'ov-fr-5', country: 'FR', number: '20', street: 'Rue BadZip', postcode: '750', sources: [{ dataset: 'fr/75/statewide', license: 'etalab-2.0' }], bbox: { xmin: 2.3342, ymin: 48.8342, xmax: 2.3342, ymax: 48.8342 } }
+      ]
+    };
+  }
+  return {
+    release: '2026-11-18.0',
+    buildings: [
+      { subtype: 'residential', class: 'house', bbox: { xmin: 4.8700, ymin: 52.3540, xmax: 4.8705, ymax: 52.3545 } }
+    ],
+    addresses: [
+      { id: 'ov-nl-1', country: 'NL', number: '63', street: 'De Lairessestraat', postcode: '1071NT', sources: [{ dataset: 'BAG Light', license: 'CC0-1.0' }], bbox: { xmin: 4.8702, ymin: 52.3542, xmax: 4.8702, ymax: 52.3542 } },
+      // Rejected: excluded street keyword ("station")
+      { id: 'ov-nl-2', country: 'NL', number: '65', street: 'Stationssingel', postcode: '3033HA', sources: [{ dataset: 'BAG Light', license: 'CC0-1.0' }], bbox: { xmin: 4.8702, ymin: 52.3542, xmax: 4.8702, ymax: 52.3542 } }
+    ]
+  };
+}, mockOvertureAreas);
+
+assert.equal(mockOvertureData.length, 2, 'Overture filter keeps only open-license residential buildings with valid postcodes');
+assert.equal(mockOvertureData.find(a => a.id === 'ov-fr-1')?.street, '12A Rue Froidevaux');
+assert.equal(mockOvertureData.find(a => a.id === 'ov-nl-1')?.street, 'De Lairessestraat 63');
+assert.equal(mockOvertureData.find(a => a.id === 'ov-nl-1')?.postcode, '1071 NT', 'Dutch postcode is normalized with space');
+assert.equal(
+  await syncOvertureResidentialIfAvailable(async () => { throw new OvertureQueryUnavailableError('FR:Paris', new Error('timeout')); }, mockOvertureAreas),
+  null,
+  'Overture upstream outage skips cleanly without replacing snapshot'
+);
+assert.throws(
+  () => assertOvertureSnapshotContinuity(currentOvertureSnapshot as any, mockOvertureData),
+  /Incomplete Overture Maps snapshot/,
+  'partial Overture response cannot replace current snapshot'
+);
+const ovScopes = new Set(OVERTURE_AREAS.map(a => `${a.countryCode}:${a.state}`));
+for (const addr of currentOvertureSnapshot as any[]) {
+  assert(ovScopes.has(`${addr.countryCode}:${addr.state}`), `Overture snapshot scope ${addr.countryCode}:${addr.state} has an area config`);
+  assert(ALLOWED_OVERTURE_LICENSES.has(addr.license), `Overture snapshot ${addr.id} uses approved open license`);
+}
+
+console.log('Address sync validation (OSM + Overture Maps), continuity, offline metadata refresh, and failure handling passed');

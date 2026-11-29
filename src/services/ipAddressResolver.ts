@@ -2,6 +2,7 @@ import type { RealAddress } from '../types/identity';
 import type { IpConsensusResult } from '../types/ip';
 import { COUNTRIES } from '../data/countries';
 import { ADDRESS_MAP } from '../data/addresses/index';
+import { isSourcedAddress, getAddressSourceRuleSummary } from '../data/addresses/sourceMeta';
 import { matchesState, STREET_DERIVATION_RULES, deriveStreetAddress } from '../data/addresses/schemes/derivationRules';
 import { RESIDENTIAL_ADDRESSES } from '../data/addresses/schemes/residentialAddresses';
 
@@ -244,34 +245,38 @@ export function resolveAddressFromIp(consensus: IpConsensusResult): RealAddress 
     const match = getRandomItem(pool);
     const isCityMatch = cityLandmarks.length > 0;
     const isRegionMatch = !isCityMatch && regionLandmarks.length > 0;
+    const matchFromSourced = isSourcedAddress(match);
+    const matchIsOverture = match.source === 'OvertureMaps';
+    const sourceTagZh = matchIsOverture ? 'Overture' : 'OSM';
+    const sourceTagEn = matchIsOverture ? 'Overture' : 'OSM';
     consensus.matchedStrategy = isCityMatch ? 'exact_city_landmark' : 'state_fallback_landmark';
     consensus.strategySummaryZh = isCityMatch
-      ? `IP 同城 OSM 建筑门牌：匹配 ${match.city} 的可核对来源地址；房号、投递与 AVS 未核验`
+      ? `IP 同城 ${sourceTagZh} 建筑门牌：匹配 ${match.city} 的可核对来源地址；房号、投递与 AVS 未核验`
       : isRegionMatch
-        ? `同区 OSM 建筑门牌：${targetCity || '该地区'} 暂无同城样本，已匹配 ${match.city}（${match.state}）；房号与投递未核验`
-        : `同国 OSM 建筑门牌：暂未匹配 ${targetCity || targetRegion || countryCode} 精细地区，已限制返回 ${match.country} ${match.city} 可核对地址；投递未核验`;
+        ? `同区 ${sourceTagZh} 建筑门牌：${targetCity || '该地区'} 暂无同城样本，已匹配 ${match.city}（${match.state}）；房号与投递未核验`
+        : `同国 ${sourceTagZh} 建筑门牌：暂未匹配 ${targetCity || targetRegion || countryCode} 精细地区，已限制返回 ${match.country} ${match.city} 可核对地址；投递未核验`;
     consensus.strategySummaryEn = isCityMatch
-      ? `Same-city OSM building in ${match.city}; unit, delivery and AVS unverified`
+      ? `Same-city ${sourceTagEn} building in ${match.city}; unit, delivery and AVS unverified`
       : isRegionMatch
-        ? `Same-region OSM building in ${match.city}; unit, delivery and AVS unverified`
-        : `Same-country OSM building in ${match.city}, ${match.country}; may differ from IP city, delivery unverified`;
+        ? `Same-region ${sourceTagEn} building in ${match.city}; unit, delivery and AVS unverified`
+        : `Same-country ${sourceTagEn} building in ${match.city}, ${match.country}; may differ from IP city, delivery unverified`;
     return {
       ...match,
       addressMode: 'landmark',
       buildingType: 'residential',
       derivationMeta: {
         mode: 'landmark',
-        modeLabelZh: match.source === 'OpenStreetMap' ? '方案C·OSM 住宅建筑门牌' : '方案C·建筑样本',
-        modeLabelEn: match.source === 'OpenStreetMap' ? 'Scheme C (OSM Residential Building)' : 'Scheme C (Building Sample)',
-        ruleSummary: match.source === 'OpenStreetMap'
-          ? 'OpenStreetMap 公开住宅建筑门牌，未验证住户或 AVS'
+        modeLabelZh: matchFromSourced ? `方案C·${sourceTagZh} 住宅建筑门牌` : '方案C·建筑样本',
+        modeLabelEn: matchFromSourced ? `Scheme C (${sourceTagEn} Residential Building)` : 'Scheme C (Building Sample)',
+        ruleSummary: matchFromSourced
+          ? getAddressSourceRuleSummary(match, 'zh')
           : '已有建筑地址样本，未验证住户或 AVS',
-        ruleSummaryEn: match.source === 'OpenStreetMap'
-          ? 'Public OSM residential building address; no unit, delivery or AVS verification'
+        ruleSummaryEn: matchFromSourced
+          ? getAddressSourceRuleSummary(match, 'en')
           : undefined,
         interpolated: false,
         buildingType: 'residential',
-        avsTier: match.source === 'OpenStreetMap' ? 'Residential Building (AVS unverified)' : 'Residential Condominium / Apartment'
+        avsTier: matchFromSourced ? 'Residential Building (AVS unverified)' : 'Residential Condominium / Apartment'
       }
     };
   }

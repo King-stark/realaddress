@@ -8,7 +8,8 @@
     "build": "vue-tsc && vite build",
     "preview": "vite preview",
     "test": "npx tsx scripts/verify_modes.ts",
-    "sync:addresses": "npx tsx scripts/dailySyncAddresses.ts"
+    "sync:addresses": "npx tsx scripts/dailySyncAddresses.ts",
+    "sync:overture": "npx tsx scripts/overtureAddressSync.ts"
   },
   "dependencies": {
     "lucide-vue-next": "^0.475.0",
@@ -20,6 +21,8 @@
     "@vitejs/plugin-vue": "^5.2.1",
     "autoprefixer": "^10.4.20",
     "d3-geo": "^3.1.1",
+    "hyparquet": "^1.33.2",
+    "hyparquet-compressors": "^1.1.3",
     "postcss": "^8.5.1",
     "tailwindcss": "^3.4.17",
     "topojson-client": "^3.1.0",

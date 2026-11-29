@@ -56,11 +56,17 @@ export interface StreetDerivationRule {
   timezoneCode?: string;
 }
 
+export type AddressSource = 'OpenStreetMap' | 'OvertureMaps';
+
 export interface RealAddress {
   street: string;
-  source?: 'OpenStreetMap';
+  source?: AddressSource;
   sourceId?: string;
   sourceBuildingType?: string;
+  sourceDataset?: string;
+  sourceLicense?: string;
+  sourceRelease?: string;
+  sourceUrl?: string;
   postcodeStatus?: 'missing-original-tag';
   addressLine1?: string;
   addressLine2?: string;

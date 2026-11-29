@@ -7,6 +7,7 @@ import type {
 } from '../types/identity';
 import { COUNTRIES } from '../data/countries';
 import { getRandomAddress } from '../data/addresses';
+import { isSourcedAddress } from '../data/addresses/sourceMeta';
 import { getRandomName } from '../data/names';
 import {
   BLOOD_TYPES,
@@ -419,7 +420,7 @@ export function generateIdentity(countryCode: CountryCode, options?: FilterOptio
   if (/\b(Ste|Suite|Box\s*#)\b/i.test(addressLine2)) {
     addressLine2 = '';
   }
-  if (!addressLine2 && rawAddress.source !== 'OpenStreetMap') {
+  if (!addressLine2 && !isSourcedAddress(rawAddress)) {
     addressLine2 = generateResidentialAddressLine2(countryCode);
   }
 
@@ -545,7 +546,7 @@ export function generateIdentityFromAddress(
     addressLine2 = '';
   }
 
-  if (!addressLine2 && customAddress.source !== 'OpenStreetMap') {
+  if (!addressLine2 && !isSourcedAddress(customAddress)) {
     addressLine2 = generateResidentialAddressLine2(countryCode);
   }
 

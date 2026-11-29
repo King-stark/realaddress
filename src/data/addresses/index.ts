@@ -14,11 +14,23 @@ import { EXTENDED_ADDRESSES } from './extended';
 import { STREET_DERIVATION_RULES, getDerivationRule, getDerivationCandidates, deriveStreetAddress, matchesState } from './schemes/derivationRules';
 import { getResidentialAddress, getResidentialCandidates, RESIDENTIAL_ADDRESSES } from './schemes/residentialAddresses';
 import osmApartments from './osmApartments.json';
+import overtureResidential from './overtureResidential.json';
+import { isSourcedAddress, getAddressSourceRuleSummary } from './sourceMeta';
 
 type OsmApartment = Pick<RealAddress, 'street' | 'city' | 'state' | 'postcode' | 'lat' | 'lng' | 'postcodeStatus'> & {
   id: string;
   building?: string;
   countryCode?: CountryCode;
+  stateFull?: string;
+};
+
+type OvertureSnapshotEntry = Pick<RealAddress, 'street' | 'city' | 'state' | 'postcode' | 'lat' | 'lng'> & {
+  id: string;
+  building: string;
+  countryCode: CountryCode;
+  dataset: string;
+  license: string;
+  release: string;
   stateFull?: string;
 };
 
@@ -105,7 +117,12 @@ function resolveOsmMeta(a: OsmApartment): OsmRegionMeta & { countryCode: Country
     };
   }
 
-const NEW_COUNTRY_OSM_META: Partial<Record<CountryCode, { taxRate: string; timezone: string; timezoneCode: string }>> = {
+const SOURCED_COUNTRY_META: Partial<Record<CountryCode, { taxRate: string; taxFreeRate?: string; timezone: string; timezoneCode: string }>> = {
+  DE: { taxRate: '19.00% (MwSt.)', timezone: 'Europe/Berlin (CET/CEST)', timezoneCode: 'CET' },
+  FR: { taxRate: '20.00% (TVA)', timezone: 'Europe/Paris (CET/CEST)', timezoneCode: 'CET' },
+  ES: { taxRate: '21.00% (IVA)', timezone: 'Europe/Madrid (CET/CEST)', timezoneCode: 'CET' },
+  NL: { taxRate: '21.00% (BTW)', timezone: 'Europe/Amsterdam (CET/CEST)', timezoneCode: 'CET' },
+  LU: { taxRate: '17.00% (TVA)', taxFreeRate: 'Tax Favored Zone', timezone: 'Europe/Luxembourg (CET/CEST)', timezoneCode: 'CET' },
   NZ: { taxRate: '15.00% (GST)', timezone: 'Pacific/Auckland (NZST/NZDT)', timezoneCode: 'NZST' },
   PT: { taxRate: '23.00% (IVA)', timezone: 'Europe/Lisbon (WET/WEST)', timezoneCode: 'WET' },
   BE: { taxRate: '21.00% (VAT/BTW)', timezone: 'Europe/Brussels (CET/CEST)', timezoneCode: 'CET' },
@@ -127,13 +144,13 @@ const NEW_COUNTRY_OSM_META: Partial<Record<CountryCode, { taxRate: string; timez
 
   const stInfo = countryInfo?.popularStates.find(s => s.code === a.state);
   const isTaxFree = Boolean(stInfo?.isTaxFree || countryInfo?.isTaxFreeZone);
-  const meta = NEW_COUNTRY_OSM_META[countryCode];
+  const meta = SOURCED_COUNTRY_META[countryCode];
   return {
     country,
     countryCode,
     stateFull: a.stateFull || stInfo?.nameEn || a.state,
     isTaxFree,
-    taxRate: isTaxFree ? '0.00% (No Sales Tax)' : (meta?.taxRate || 'Standard Tax'),
+    taxRate: isTaxFree ? (meta?.taxFreeRate || '0.00% (No Sales Tax)') : (meta?.taxRate || 'Standard Tax'),
     timezone: meta?.timezone || 'UTC+0',
     timezoneCode: meta?.timezoneCode || 'UTC'
   };
@@ -162,8 +179,36 @@ export const OSM_APARTMENTS: RealAddress[] = (osmApartments as OsmApartment[]).m
   };
 });
 
-function osmForCountry(code: CountryCode): RealAddress[] {
-  return OSM_APARTMENTS.filter(a => a.countryCode === code);
+export const OVERTURE_RESIDENTIAL: RealAddress[] = (overtureResidential as OvertureSnapshotEntry[]).map(a => {
+  const meta = resolveOsmMeta(a);
+  return {
+    street: a.street,
+    city: a.city,
+    state: a.state,
+    postcode: a.postcode,
+    lat: a.lat,
+    lng: a.lng,
+    stateFull: meta.stateFull,
+    country: meta.country,
+    countryCode: meta.countryCode,
+    isTaxFree: meta.isTaxFree,
+    taxRate: meta.taxRate,
+    timezone: meta.timezone,
+    timezoneCode: meta.timezoneCode,
+    source: 'OvertureMaps',
+    sourceId: a.id,
+    sourceBuildingType: a.building || 'residential',
+    sourceDataset: a.dataset,
+    sourceLicense: a.license,
+    sourceRelease: a.release,
+    sourceUrl: `https://stac.overturemaps.org/${a.release}/addresses/address/collection.json`
+  };
+});
+
+export const SOURCED_ADDRESSES: RealAddress[] = [...OSM_APARTMENTS, ...OVERTURE_RESIDENTIAL];
+
+function sourcedForCountry(code: CountryCode): RealAddress[] {
+  return SOURCED_ADDRESSES.filter(a => a.countryCode === code);
 }
 
 function initResidentialSeedList(list: RealAddress[]): RealAddress[] {
@@ -174,50 +219,50 @@ function initResidentialSeedList(list: RealAddress[]): RealAddress[] {
 }
 
 export const ADDRESS_MAP: Record<CountryCode, RealAddress[]> = {
-  US: initResidentialSeedList([...US_ADDRESSES, ...osmForCountry('US')]),
-  GB: initResidentialSeedList([...GB_ADDRESSES, ...osmForCountry('GB')]),
-  JP: initResidentialSeedList([...JP_ADDRESSES, ...osmForCountry('JP')]),
-  CA: initResidentialSeedList([...CA_ADDRESSES, ...osmForCountry('CA')]),
-  AU: initResidentialSeedList([...AU_ADDRESSES, ...osmForCountry('AU')]),
-  DE: initResidentialSeedList([...DE_ADDRESSES, ...osmForCountry('DE')]),
-  FR: initResidentialSeedList([...FR_ADDRESSES, ...osmForCountry('FR')]),
-  HK: initResidentialSeedList([...HK_ADDRESSES, ...osmForCountry('HK')]),
-  TW: initResidentialSeedList([...TW_ADDRESSES, ...osmForCountry('TW')]),
-  SG: initResidentialSeedList([...SG_ADDRESSES, ...osmForCountry('SG')]),
-  KR: initResidentialSeedList([...(EXTENDED_ADDRESSES.KR || []), ...osmForCountry('KR')]),
-  CH: initResidentialSeedList([...(EXTENDED_ADDRESSES.CH || []), ...osmForCountry('CH')]),
-  LU: initResidentialSeedList([...(EXTENDED_ADDRESSES.LU || []), ...osmForCountry('LU')]),
-  IE: initResidentialSeedList([...(EXTENDED_ADDRESSES.IE || []), ...osmForCountry('IE')]),
-  IT: initResidentialSeedList([...(EXTENDED_ADDRESSES.IT || []), ...osmForCountry('IT')]),
-  ES: initResidentialSeedList([...(EXTENDED_ADDRESSES.ES || []), ...osmForCountry('ES')]),
-  NL: initResidentialSeedList([...(EXTENDED_ADDRESSES.NL || []), ...osmForCountry('NL')]),
-  MY: initResidentialSeedList([...(EXTENDED_ADDRESSES.MY || []), ...osmForCountry('MY')]),
-  TH: initResidentialSeedList([...(EXTENDED_ADDRESSES.TH || []), ...osmForCountry('TH')]),
-  VN: initResidentialSeedList([...(EXTENDED_ADDRESSES.VN || []), ...osmForCountry('VN')]),
-  PH: initResidentialSeedList([...(EXTENDED_ADDRESSES.PH || []), ...osmForCountry('PH')]),
-  NZ: initResidentialSeedList(osmForCountry('NZ')),
-  PT: initResidentialSeedList(osmForCountry('PT')),
-  BE: initResidentialSeedList(osmForCountry('BE')),
-  AT: initResidentialSeedList(osmForCountry('AT')),
-  SE: initResidentialSeedList(osmForCountry('SE')),
-  FI: initResidentialSeedList(osmForCountry('FI')),
-  PL: initResidentialSeedList(osmForCountry('PL')),
-  HU: initResidentialSeedList(osmForCountry('HU')),
-  CZ: initResidentialSeedList(osmForCountry('CZ')),
-  SK: initResidentialSeedList(osmForCountry('SK')),
-  SI: initResidentialSeedList(osmForCountry('SI')),
-  EE: initResidentialSeedList(osmForCountry('EE')),
-  LV: initResidentialSeedList(osmForCountry('LV')),
-  LT: initResidentialSeedList(osmForCountry('LT')),
-  HR: initResidentialSeedList(osmForCountry('HR')),
-  RO: initResidentialSeedList(osmForCountry('RO')),
-  TR: initResidentialSeedList(osmForCountry('TR'))
+  US: initResidentialSeedList([...US_ADDRESSES, ...sourcedForCountry('US')]),
+  GB: initResidentialSeedList([...GB_ADDRESSES, ...sourcedForCountry('GB')]),
+  JP: initResidentialSeedList([...JP_ADDRESSES, ...sourcedForCountry('JP')]),
+  CA: initResidentialSeedList([...CA_ADDRESSES, ...sourcedForCountry('CA')]),
+  AU: initResidentialSeedList([...AU_ADDRESSES, ...sourcedForCountry('AU')]),
+  DE: initResidentialSeedList([...DE_ADDRESSES, ...sourcedForCountry('DE')]),
+  FR: initResidentialSeedList([...FR_ADDRESSES, ...sourcedForCountry('FR')]),
+  HK: initResidentialSeedList([...HK_ADDRESSES, ...sourcedForCountry('HK')]),
+  TW: initResidentialSeedList([...TW_ADDRESSES, ...sourcedForCountry('TW')]),
+  SG: initResidentialSeedList([...SG_ADDRESSES, ...sourcedForCountry('SG')]),
+  KR: initResidentialSeedList([...(EXTENDED_ADDRESSES.KR || []), ...sourcedForCountry('KR')]),
+  CH: initResidentialSeedList([...(EXTENDED_ADDRESSES.CH || []), ...sourcedForCountry('CH')]),
+  LU: initResidentialSeedList([...(EXTENDED_ADDRESSES.LU || []), ...sourcedForCountry('LU')]),
+  IE: initResidentialSeedList([...(EXTENDED_ADDRESSES.IE || []), ...sourcedForCountry('IE')]),
+  IT: initResidentialSeedList([...(EXTENDED_ADDRESSES.IT || []), ...sourcedForCountry('IT')]),
+  ES: initResidentialSeedList([...(EXTENDED_ADDRESSES.ES || []), ...sourcedForCountry('ES')]),
+  NL: initResidentialSeedList([...(EXTENDED_ADDRESSES.NL || []), ...sourcedForCountry('NL')]),
+  MY: initResidentialSeedList([...(EXTENDED_ADDRESSES.MY || []), ...sourcedForCountry('MY')]),
+  TH: initResidentialSeedList([...(EXTENDED_ADDRESSES.TH || []), ...sourcedForCountry('TH')]),
+  VN: initResidentialSeedList([...(EXTENDED_ADDRESSES.VN || []), ...sourcedForCountry('VN')]),
+  PH: initResidentialSeedList([...(EXTENDED_ADDRESSES.PH || []), ...sourcedForCountry('PH')]),
+  NZ: initResidentialSeedList(sourcedForCountry('NZ')),
+  PT: initResidentialSeedList(sourcedForCountry('PT')),
+  BE: initResidentialSeedList(sourcedForCountry('BE')),
+  AT: initResidentialSeedList(sourcedForCountry('AT')),
+  SE: initResidentialSeedList(sourcedForCountry('SE')),
+  FI: initResidentialSeedList(sourcedForCountry('FI')),
+  PL: initResidentialSeedList(sourcedForCountry('PL')),
+  HU: initResidentialSeedList(sourcedForCountry('HU')),
+  CZ: initResidentialSeedList(sourcedForCountry('CZ')),
+  SK: initResidentialSeedList(sourcedForCountry('SK')),
+  SI: initResidentialSeedList(sourcedForCountry('SI')),
+  EE: initResidentialSeedList(sourcedForCountry('EE')),
+  LV: initResidentialSeedList(sourcedForCountry('LV')),
+  LT: initResidentialSeedList(sourcedForCountry('LT')),
+  HR: initResidentialSeedList(sourcedForCountry('HR')),
+  RO: initResidentialSeedList(sourcedForCountry('RO')),
+  TR: initResidentialSeedList(sourcedForCountry('TR'))
 };
 
 export function getAddressCoverageStats() {
   const sourcedByCountry = new Map<CountryCode, number>();
   const sourcedRegions = new Set<string>();
-  for (const a of OSM_APARTMENTS) {
+  for (const a of SOURCED_ADDRESSES) {
     sourcedByCountry.set(a.countryCode, (sourcedByCountry.get(a.countryCode) || 0) + 1);
     sourcedRegions.add(`${a.countryCode}:${a.state}`);
   }
@@ -227,7 +272,9 @@ export function getAddressCoverageStats() {
   const residentialCountriesCount = new Set(RESIDENTIAL_ADDRESSES.map(a => a.countryCode)).size;
   const derivationCapacity = STREET_DERIVATION_RULES.reduce((sum, r) => sum + Math.abs(r.maxNumber - r.minNumber) + 1, 0);
   return {
-    sourcedCount: OSM_APARTMENTS.length,
+    sourcedCount: SOURCED_ADDRESSES.length,
+    osmCount: OSM_APARTMENTS.length,
+    overtureCount: OVERTURE_RESIDENTIAL.length,
     sourcedCountries: [...sourcedByCountry.keys()],
     sourcedCountriesCount: sourcedByCountry.size,
     sourcedCountryCounts: Object.fromEntries(sourcedByCountry),
@@ -244,20 +291,21 @@ export function getAddressCoverageStats() {
 }
 
 function enrichLandmarkAddress(raw: RealAddress): RealAddress {
-  const fromOsm = raw.source === 'OpenStreetMap';
+  const fromSourced = isSourcedAddress(raw);
+  const isOverture = raw.source === 'OvertureMaps';
   return {
     ...raw,
     addressMode: 'landmark',
     buildingType: 'residential',
     derivationMeta: {
       mode: 'landmark',
-      modeLabelZh: fromOsm ? '方案C·OSM 住宅建筑门牌' : '方案C·都会公寓',
-      modeLabelEn: fromOsm ? 'Scheme C (OSM Residential Building)' : 'Scheme C (Residential Condos)',
-      ruleSummary: fromOsm ? 'OpenStreetMap 公开住宅建筑门牌，未验证住户或 AVS' : '已有公寓地址样本，未验证住户或 AVS',
-      ruleSummaryEn: fromOsm ? 'Public OSM residential building address; no unit, delivery or AVS verification' : undefined,
+      modeLabelZh: isOverture ? '方案C·Overture 住宅建筑门牌' : fromSourced ? '方案C·OSM 住宅建筑门牌' : '方案C·都会公寓',
+      modeLabelEn: isOverture ? 'Scheme C (Overture Residential Building)' : fromSourced ? 'Scheme C (OSM Residential Building)' : 'Scheme C (Residential Condos)',
+      ruleSummary: fromSourced ? getAddressSourceRuleSummary(raw, 'zh') : '已有公寓地址样本，未验证住户或 AVS',
+      ruleSummaryEn: fromSourced ? getAddressSourceRuleSummary(raw, 'en') : undefined,
       interpolated: false,
       buildingType: 'residential',
-      avsTier: fromOsm ? 'Residential Building (AVS unverified)' : 'Residential Condominium / Apartment'
+      avsTier: fromSourced ? 'Residential Building (AVS unverified)' : 'Residential Condominium / Apartment'
     }
   };
 }
@@ -270,7 +318,7 @@ export function getSourcedCandidates(
   city?: string,
   isTaxFreeOnly?: boolean
 ): RealAddress[] {
-  let candidates = OSM_APARTMENTS.filter(a => a.countryCode === countryCode &&
+  let candidates = SOURCED_ADDRESSES.filter(a => a.countryCode === countryCode &&
     (!stateCode || matchesState(a.state, a.stateFull, stateCode)) &&
     (!city || a.city.toLowerCase() === city.trim().toLowerCase()));
   if (isTaxFreeOnly) {
@@ -343,16 +391,17 @@ export function getSourcedAddress(
     throw new Error(`No sourced address for ${countryCode}${stateCode ? `/${stateCode}` : ''}${city ? `/${city}` : ''}${isTaxFreeOnly ? ' in a tax-free region' : ''}`);
   }
   const raw = candidates[Math.floor(Math.random() * candidates.length)];
+  const isOverture = raw.source === 'OvertureMaps';
   return {
     ...raw,
     addressMode: 'sourced',
     buildingType: 'residential',
     derivationMeta: {
       mode: 'sourced',
-      modeLabelZh: 'OpenStreetMap 可核对建筑门牌',
-      modeLabelEn: 'OpenStreetMap Sourced Building Address',
-      ruleSummary: '公开建筑门牌，房号、收件与 AVS 未核验',
-      ruleSummaryEn: 'Public building address; unit, delivery and AVS unverified',
+      modeLabelZh: isOverture ? 'Overture Maps 可核对建筑门牌' : 'OpenStreetMap 可核对建筑门牌',
+      modeLabelEn: isOverture ? 'Overture Maps Sourced Building Address' : 'OpenStreetMap Sourced Building Address',
+      ruleSummary: getAddressSourceRuleSummary(raw, 'zh'),
+      ruleSummaryEn: getAddressSourceRuleSummary(raw, 'en'),
       interpolated: false,
       buildingType: 'residential',
       avsTier: 'Residential Building (AVS unverified)'

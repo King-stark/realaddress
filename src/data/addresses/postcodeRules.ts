@@ -4,6 +4,11 @@ export type OsmPostcodeStatus = 'missing-original-tag';
 
 export const COUNTRY_POSTCODE_PATTERNS: Partial<Record<CountryCode, RegExp>> = {
   US: /^\d{5}$/,
+  FR: /^\d{5}$/,
+  DE: /^\d{5}$/,
+  ES: /^\d{5}$/,
+  NL: /^\d{4}\s?[A-Z]{2}$/i,
+  LU: /^(?:L-)?\d{4}$/i,
   TW: /^\d{3}(\d{2,3})?$/,
   NZ: /^\d{4}$/,
   PT: /^\d{4}-\d{3}$/,
@@ -27,7 +32,7 @@ export const COUNTRY_POSTCODE_PATTERNS: Partial<Record<CountryCode, RegExp>> = {
 export const COUNTRIES_WITH_OPTIONAL_MISSING_OSM_POSTCODE = new Set<CountryCode>(['NZ', 'PT', 'BE', 'SE']);
 
 /**
- * Single authoritative postcode validator shared across OSM sync, metadata reconciliation, and UI health audit.
+ * Single authoritative postcode validator shared across OSM/Overture sync, metadata reconciliation, and UI health audit.
  * HK must remain empty; NZ/PT/BE/SE OSM entries may remain empty only with explicit missing-original-tag evidence.
  */
 export function isValidCountryPostcode(
@@ -51,7 +56,7 @@ export function isValidCountryPostcode(
   }
 
   const pattern = COUNTRY_POSTCODE_PATTERNS[code];
-  if (pattern && options?.source === 'OpenStreetMap') {
+  if (pattern && (options?.source === 'OpenStreetMap' || options?.source === 'OvertureMaps')) {
     return pattern.test(trimmed);
   }
 

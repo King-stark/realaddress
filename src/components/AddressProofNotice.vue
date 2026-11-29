@@ -280,15 +280,26 @@
           </a>
         </div>
 
-        <a
-          href="https://www.openstreetmap.org/copyright"
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-teal-600 dark:text-slate-400 dark:hover:text-teal-300 transition-colors self-start sm:self-auto"
-        >
-          <span>{{ t('proofNotice.osmCopyright') }}</span>
-          <ExternalLink class="w-3.5 h-3.5" />
-        </a>
+        <div class="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+          <a
+            href="https://www.openstreetmap.org/copyright"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-teal-600 dark:text-slate-400 dark:hover:text-teal-300 transition-colors"
+          >
+            <span>{{ t('proofNotice.osmCopyright') }}</span>
+            <ExternalLink class="w-3.5 h-3.5" />
+          </a>
+          <a
+            href="https://docs.overturemaps.org/attribution/#addresses"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-teal-600 dark:text-slate-400 dark:hover:text-teal-300 transition-colors"
+          >
+            <span>Overture Maps Foundation</span>
+            <ExternalLink class="w-3.5 h-3.5" />
+          </a>
+        </div>
       </div>
 
     </div>

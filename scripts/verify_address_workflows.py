@@ -30,7 +30,7 @@ def check(base_url: str, width: int, height: int) -> None:
             page.get_by_role("button", name="关闭", exact=True).last.click()
 
             page.locator("button").filter(has_text="US · +1").first.click()
-            osm_button = page.get_by_role("button", name=re.compile(r"^OSM 住宅建筑门牌"))
+            osm_button = page.get_by_role("button", name=re.compile(r"^OSM / Overture 住宅建筑门牌"))
             osm_button.click()
             saved_mode = page.evaluate('localStorage.getItem("geo_address_mode")')
             assert saved_mode == "sourced", (saved_mode, page.get_by_role("alert").all_text_contents())
@@ -63,7 +63,7 @@ def check(base_url: str, width: int, height: int) -> None:
             # 4-mode comparison guide & OSM active badge
             page.get_by_role("button", name="方案对比").click()
             assert page.get_by_text("四类地址方案完整对比").count() == 1
-            assert page.get_by_text("OSM 住宅建筑门牌").count() >= 2
+            assert page.get_by_text("OSM / Overture 住宅建筑门牌").count() >= 2
             assert page.get_by_text("当前启用").count() >= 1
 
             # HK & TW repeated generation in derivation mode produces multiple geographies (and HK has no 999077)

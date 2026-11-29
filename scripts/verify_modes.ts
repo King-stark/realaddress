@@ -1,5 +1,6 @@
 import { generateIdentity, generateIdentityFromAddress } from '../src/services/identityGenerator';
 import { getRandomAddress, ADDRESS_MAP, getAvailableAddressModes, resolveCompatibleAddressMode } from '../src/data/addresses';
+import { isSourcedAddress } from '../src/data/addresses/sourceMeta';
 import { OSM_APARTMENTS } from '../src/data/addresses';
 import { STREET_DERIVATION_RULES, deriveStreetAddress, getDerivationRule, matchesState } from '../src/data/addresses/schemes/derivationRules';
 import { RESIDENTIAL_ADDRESSES, getResidentialAddress } from '../src/data/addresses/schemes/residentialAddresses';
@@ -38,10 +39,10 @@ assert(landmarkUS.address.addressMode === 'landmark', 'Landmark (Scheme C) addre
 assert(landmarkUS.address.buildingType === 'residential', 'Landmark (Scheme C) building type is strictly residential');
 assert(!!landmarkUS.address.street, 'Landmark address has street');
 assert(!!landmarkUS.address.lat && !!landmarkUS.address.lng, 'Landmark address has lat/lng');
-assert(landmarkUS.address.derivationMeta?.avsTier === (landmarkUS.address.source === 'OpenStreetMap'
+assert(landmarkUS.address.derivationMeta?.avsTier === (isSourcedAddress(landmarkUS.address)
   ? 'Residential Building (AVS unverified)' : 'Residential Condominium / Apartment'), 'Landmark AVS tier matches its source');
-if (landmarkUS.address.source === 'OpenStreetMap') {
-  assert(!landmarkUS.address.addressLine2, 'OSM building address has no invented apartment unit');
+if (isSourcedAddress(landmarkUS.address)) {
+  assert(!landmarkUS.address.addressLine2, 'Sourced building address has no invented apartment unit');
 }
 
 // -----------------------------------------------------------------------------
@@ -306,7 +307,7 @@ const csvOutput = buildCSVContent(mixedIdentities);
 assert(csvOutput.startsWith('\uFEFF'), 'CSV output starts with UTF-8 BOM');
 assert(csvOutput.includes('"Address Mode"'), 'CSV header includes Address Mode');
 assert(csvOutput.includes('"Address Verification"'), 'CSV header includes address verification');
-assert(csvOutput.includes('Scheme C: Apartment Sample') || csvOutput.includes('OSM-sourced building'), 'CSV row labels apartment sample source');
+assert(csvOutput.includes('Scheme C: Apartment Sample') || csvOutput.includes('OSM-sourced building') || csvOutput.includes('Overture-sourced building'), 'CSV row labels apartment sample source');
 assert(csvOutput.includes('Scheme A: Interpolated Number'), 'CSV row labels derivation as interpolation');
 assert(csvOutput.includes('Scheme B: Residential Sample'), 'CSV row labels residential samples');
 assert(csvOutput.includes('Residential Sample (delivery and AVS unverified)'), 'CSV row labels unverified delivery and AVS');

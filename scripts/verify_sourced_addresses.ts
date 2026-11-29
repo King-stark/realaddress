@@ -1,6 +1,14 @@
 import assert from 'node:assert/strict';
-import { getAddressCoverageStats, getRandomAddress, getSourcedAddress, OSM_APARTMENTS } from '../src/data/addresses';
+import {
+  getAddressCoverageStats,
+  getRandomAddress,
+  getSourcedAddress,
+  OSM_APARTMENTS,
+  OVERTURE_RESIDENTIAL,
+  SOURCED_ADDRESSES
+} from '../src/data/addresses';
 import { isValidCountryPostcode } from '../src/data/addresses/postcodeRules';
+import { ALLOWED_OVERTURE_LICENSES } from './overtureAddressSync';
 import { HK_ADDRESSES } from '../src/data/addresses/hk';
 import { TW_ADDRESSES } from '../src/data/addresses/tw';
 import { JP_ADDRESSES } from '../src/data/addresses/jp';
@@ -32,14 +40,18 @@ for (let i = 0; i < 100; i++) {
   assert.match(identity.address.sourceId || '', /^(node|way|relation)\/\d+$/);
   assert.equal(identity.address.addressLine2, undefined, 'a building address has no proven unit');
 }
-assert(OSM_APARTMENTS.length >= 337, `expected >= 337 sourced records across 20 countries, got ${OSM_APARTMENTS.length}`);
-assert.equal(OSM_APARTMENTS.length, metadata.stats.totalOsmBuildings, 'published source count matches the actual pool');
+assert(OSM_APARTMENTS.length >= 337, `expected >= 337 OSM sourced records across 20 countries, got ${OSM_APARTMENTS.length}`);
+assert.equal(OSM_APARTMENTS.length, metadata.stats.totalOsmBuildings, 'published OSM count matches the actual pool');
+assert(OVERTURE_RESIDENTIAL.length >= 90, `expected >= 90 Overture sourced records, got ${OVERTURE_RESIDENTIAL.length}`);
+assert.equal(OVERTURE_RESIDENTIAL.length, metadata.stats.totalOvertureBuildings, 'published Overture count matches the actual pool');
+assert.equal(SOURCED_ADDRESSES.length, OSM_APARTMENTS.length + OVERTURE_RESIDENTIAL.length, 'combined sourced pool equals OSM + Overture');
+assert.equal(SOURCED_ADDRESSES.length, metadata.stats.totalSourcedBuildings, 'published combined sourced count matches the actual pool');
 const coverageStats = getAddressCoverageStats();
 assert.equal(coverageStats.totalCountries, 38, 'global country catalog covers 38 countries');
 assert.equal(coverageStats.derivationCountriesCount, 21, 'Scheme A derivation remains accurately reported as 21 countries');
 assert.equal(coverageStats.residentialCountriesCount, 21, 'Scheme B residential remains accurately reported as 21 countries');
 assert.equal(coverageStats.landmarkCountriesCount, 38, 'Scheme C landmarks cover all 38 countries');
-assert.equal(coverageStats.sourcedCountriesCount, 20, 'OSM sourced pool covers 20 countries');
+assert.equal(coverageStats.sourcedCountriesCount, 25, 'OSM + Overture sourced pool covers 25 countries');
 
 for (const prevNewCountry of ['NZ', 'PT', 'BE', 'AT', 'SE', 'FI', 'PL', 'HU'] as CountryCode[]) {
   const list = OSM_APARTMENTS.filter(a => a.countryCode === prevNewCountry);
@@ -149,4 +161,41 @@ assert.throws(() => getSourcedAddress('US', 'DE', 'Denver'), /no sourced address
 assert.equal(getSourcedAddress('US', 'Oregon', 'Portland').state, 'OR');
 assert(OSM_APARTMENTS.every(a => !!a.sourceId && !!a.sourceBuildingType && Number.isFinite(a.lat) && Number.isFinite(a.lng)));
 assert.throws(() => generateIdentity('US', { addressMode: 'sourced', state: 'MT' }), /no sourced address/i);
-console.log('Sourced addresses never fall back, filter tax-free before sampling, and cover US/HK/TW cleanly');
+
+// Overture Maps first-party open-license residential pool checks
+assert.equal(OVERTURE_RESIDENTIAL.length, new Set(OVERTURE_RESIDENTIAL.map(a => a.sourceId)).size, 'Overture GERS IDs are unique');
+for (const addr of OVERTURE_RESIDENTIAL) {
+  assert.equal(addr.source, 'OvertureMaps');
+  assert(addr.sourceId && addr.sourceId.length >= 8, `Overture record has sourceId`);
+  assert(addr.sourceLicense && ALLOWED_OVERTURE_LICENSES.has(addr.sourceLicense), `Overture ${addr.sourceId} uses verified open license (${addr.sourceLicense})`);
+  assert.notEqual(addr.sourceLicense, 'LicenseRef-Proprietary', 'proprietary licenses are never published');
+  assert(addr.sourceDataset && addr.sourceDataset.length > 0, `Overture ${addr.sourceId} preserves upstream dataset`);
+  assert(addr.sourceUrl?.startsWith('https://stac.overturemaps.org/'), `Overture ${addr.sourceId} links to official STAC collection`);
+  assert(isValidCountryPostcode(addr.countryCode, addr.postcode, { source: 'OvertureMaps' }),
+    `Overture ${addr.countryCode} ${addr.sourceId} postcode "${addr.postcode}" satisfies country validation`);
+  assert(addr.timezone && addr.timezone !== 'UTC+0', `Overture ${addr.countryCode} ${addr.sourceId} has local IANA timezone`);
+  assert(Number.isFinite(addr.lat) && Number.isFinite(addr.lng));
+}
+for (const country of ['FR', 'DE', 'ES', 'NL', 'LU'] as CountryCode[]) {
+  const id = generateIdentity(country, { addressMode: 'sourced' });
+  assert.equal(id.address.countryCode, country);
+  assert.equal(id.address.source, 'OvertureMaps');
+  assert.equal(id.address.addressLine2, undefined, `Overture ${country} building does not invent a unit`);
+  const csv = buildCSVContent([id]);
+  assert(csv.includes('Overture-sourced building'), `CSV labels ${country} as Overture-sourced building`);
+  assert(csv.includes('Overture Maps Foundation'), `CSV includes Overture Maps attribution`);
+  assert(csv.includes('https://stac.overturemaps.org/'), `CSV includes Overture STAC collection URL`);
+}
+const luTaxFree = generateIdentity('LU', { addressMode: 'sourced', isTaxFreeOnly: true });
+assert.equal(luTaxFree.address.countryCode, 'LU');
+assert.equal(luTaxFree.address.state, 'LU-LU');
+assert.equal(luTaxFree.address.isTaxFree, true);
+assert.equal(luTaxFree.address.source, 'OvertureMaps');
+
+const txSourced = generateIdentity('US', { addressMode: 'sourced', state: 'TX' });
+assert.equal(txSourced.address.countryCode, 'US');
+assert.equal(txSourced.address.state, 'TX');
+assert.equal(txSourced.address.source, 'OvertureMaps');
+assert.equal(txSourced.address.addressLine2, undefined);
+
+console.log('Sourced addresses (OSM + Overture Maps) never fall back, enforce open licenses, and pass all assertions cleanly');

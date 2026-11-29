@@ -170,7 +170,13 @@
               <MapPin class="w-4 h-4" />
             </div>
             <h3 class="text-base font-bold text-slate-900 dark:text-white">
-              {{ identity.address.source === 'OpenStreetMap' ? t('card.addressTitle') : t('card.sampleAddressTitle') }}
+              {{
+                identity.address.source === 'OpenStreetMap'
+                  ? t('card.addressTitle')
+                  : identity.address.source === 'OvertureMaps'
+                    ? t('card.overtureAddressTitle')
+                    : t('card.sampleAddressTitle')
+              }}
             </h3>
             <span
               v-if="identity.address.isTaxFree"
@@ -178,9 +184,9 @@
             >
               {{ labels.taxFreeTag }}
             </span>
-            <a v-if="identity.address.sourceId" :href="`https://www.openstreetmap.org/${identity.address.sourceId}`"
+            <a v-if="sourceLinkUrl" :href="sourceLinkUrl"
               target="_blank" rel="noopener noreferrer" class="text-xs text-primary-600 dark:text-primary-400 underline">
-              {{ t('addressMode.viewSource') }}
+              {{ sourceLinkText }}
             </a>
           </div>
           <button
@@ -197,7 +203,7 @@
         <div
           class="mb-4 px-4 py-2.5 rounded-2xl border flex flex-wrap items-center justify-between gap-2 text-xs"
           :class="[
-            identity.address.addressMode === 'sourced' || identity.address.source === 'OpenStreetMap'
+            identity.address.addressMode === 'sourced' || isSourcedAddress(identity.address)
               ? 'bg-amber-50/70 dark:bg-amber-950/30 border-amber-200/80 dark:border-amber-800/50 text-amber-900 dark:text-amber-200'
               : identity.address.addressMode === 'residential'
               ? 'bg-purple-50/70 dark:bg-purple-950/30 border-purple-200/80 dark:border-purple-800/50 text-purple-900 dark:text-purple-200'
@@ -216,7 +222,7 @@
           <span
             class="text-[10px] font-bold px-2.5 py-0.5 rounded-md tracking-wide shrink-0 whitespace-nowrap"
             :class="[
-              identity.address.addressMode === 'sourced' || identity.address.source === 'OpenStreetMap'
+              identity.address.addressMode === 'sourced' || isSourcedAddress(identity.address)
                 ? 'bg-amber-200/80 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200'
                 : identity.address.addressMode === 'residential'
                 ? 'bg-purple-200/80 dark:bg-purple-900/60 text-purple-900 dark:text-purple-200'
@@ -648,6 +654,13 @@ import {
   Info
 } from 'lucide-vue-next';
 import type { GeneratedIdentity, CardLanguage } from '../types/identity';
+import {
+  isSourcedAddress,
+  getAddressSourceUrl,
+  getAddressSourceLinkLabel,
+  getAddressSourceBadge,
+  getAddressSourceRuleSummary
+} from '../data/addresses/sourceMeta';
 import { COUNTRY_LOCAL_META } from '../data/names';
 import { getCardLabels, formatForwarderShippingText } from '../data/cardLabels';
 import GoogleMapEmbed from './GoogleMapEmbed.vue';
@@ -764,9 +777,14 @@ const modeIcon = computed(() => {
   return Building2;
 });
 
+const sourceLinkUrl = computed(() => getAddressSourceUrl(props.identity.address));
+const sourceLinkText = computed(() => getAddressSourceLinkLabel(props.identity.address, locale.value === 'zh' ? 'zh' : 'en'));
+
 const modeBadgeText = computed(() => {
   const mode = props.identity.address.addressMode;
-  if (props.identity.address.source === 'OpenStreetMap') return t('addressMode.sourcedShort');
+  if (isSourcedAddress(props.identity.address)) {
+    return getAddressSourceBadge(props.identity.address, locale.value === 'zh' ? 'zh' : 'en');
+  }
   if (mode === 'sourced') return t('addressMode.sourcedShort');
   if (mode === 'derivation') return t('addressMode.derivationBadge');
   if (mode === 'residential') return t('addressMode.residentialBadge');
@@ -784,7 +802,7 @@ const displayTaxRate = computed(() => {
 const localizedAvsTier = computed(() => {
   const mode = props.identity.address.addressMode;
   const rawTier = props.identity.address.derivationMeta?.avsTier;
-  if (props.identity.address.source === 'OpenStreetMap') {
+  if (isSourcedAddress(props.identity.address)) {
     const building = props.identity.address.sourceBuildingType;
     if (building === 'apartments') return locale.value === 'zh' ? '公寓建筑 · AVS 未核验' : 'Apartment Building · AVS Unverified';
     if (['house', 'detached', 'semidetached_house', 'terrace'].includes(building || '')) {
@@ -807,10 +825,8 @@ const localizedAvsTier = computed(() => {
 
 const localizedRuleSummary = computed(() => {
   const mode = props.identity.address.addressMode;
-  if (props.identity.address.source === 'OpenStreetMap') {
-    return locale.value === 'zh'
-      ? '© OpenStreetMap contributors (ODbL) · 建筑门牌，无房号或投递认证'
-      : '© OpenStreetMap contributors (ODbL) · Building address, no verified unit or delivery';
+  if (isSourcedAddress(props.identity.address)) {
+    return getAddressSourceRuleSummary(props.identity.address, locale.value === 'zh' ? 'zh' : 'en');
   }
   if (locale.value === 'zh') {
     return mode === 'derivation' ? '街道门牌插值 · 未逐条核验' : '内置地址样本 · 投递与 AVS 未核验';
